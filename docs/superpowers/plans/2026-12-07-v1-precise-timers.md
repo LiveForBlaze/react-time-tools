@@ -15,30 +15,30 @@ it pass, commit.
 
 ---
 
-- [ ] **Task 1 — Tooling.** Rewrite `package.json` (exports, `sideEffects`, scripts,
+- [x] **Task 1 — Tooling.** Rewrite `package.json` (exports, `sideEffects`, scripts,
   peer `react >=18`), add `tsdown.config.ts`, `vitest.config.ts`, `eslint.config.js`,
   update `tsconfig.json`, delete `vite.config.ts` and the old hooks.
   Verify: `npm run build`, `npm test`, `npm run lint`, `npm run typecheck` all run.
-- [ ] **Task 2 — `toTimeParts`** in `src/core/timeParts.ts`.
-- [ ] **Task 3 — `useInterval`, `useTimeout`** with `src/internal/useLatest.ts`.
+- [x] **Task 2 — `toTimeParts`** in `src/core/timeParts.ts`.
+- [x] **Task 3 — `useInterval`, `useTimeout`** with `src/internal/useLatest.ts`.
   Regression: an inline callback under frequent re-renders does not reset the timer.
-- [ ] **Task 4 — Scheduling.** `src/core/wakeups.ts` (timeout chain, `visibilitychange`,
+- [x] **Task 4 — Scheduling.** `src/core/wakeups.ts` (timeout chain, `visibilitychange`,
   delay clamp) and `src/internal/useClockValue.ts` (SSR contract, no redundant renders).
-- [ ] **Task 5 — `useNow`.**
-- [ ] **Task 6 — `useTimeUntil`.** `onReach` fires once, not for targets already past.
-- [ ] **Task 7 — `useCountdown`.** Regressions: correct after a clock jump plus
+- [x] **Task 5 — `useNow`.**
+- [x] **Task 6 — `useTimeUntil`.** `onReach` fires once, not for targets already past.
+- [x] **Task 7 — `useCountdown`.** Regressions: correct after a clock jump plus
   `visibilitychange`; `onEnd` once under StrictMode; changing `onEnd` does not restart.
-- [ ] **Task 8 — `useStopwatch`.** Regressions: stable callback identities; `addLap`
+- [x] **Task 8 — `useStopwatch`.** Regressions: stable callback identities; `addLap`
   records the exact time.
-- [ ] **Task 9 — `formatTimeAgo`, `useTimeAgo`** in `src/core/timeAgo.ts`.
-- [ ] **Task 10 — `useTimeWindow`** in `src/core/timeWindow.ts`: overnight windows,
+- [x] **Task 9 — `formatTimeAgo`, `useTimeAgo`** in `src/core/timeAgo.ts`.
+- [x] **Task 10 — `useTimeWindow`** in `src/core/timeWindow.ts`: overnight windows,
   time zones, strict `"HH:mm"`.
-- [ ] **Task 11 — `useSimulatedClock`.** Regression: `setSpeed` does not jump.
-- [ ] **Task 12 — SSR and hydration tests** across all clock hooks; `src/index.ts`
+- [x] **Task 11 — `useSimulatedClock`.** Regression: `setSpeed` does not jump.
+- [x] **Task 12 — SSR and hydration tests** across all clock hooks; `src/index.ts`
   exports; JSDoc with `@example` on every export.
-- [ ] **Task 13 — Docs.** README, `llms.txt`, `LICENSE`, `CHANGELOG.md`.
-- [ ] **Task 14 — CI.** `ci.yml` (lint, typecheck, tests on React 18 and 19, build,
+- [x] **Task 13 — Docs.** README, `llms.txt`, `LICENSE`, `CHANGELOG.md`.
+- [x] **Task 14 — CI.** `ci.yml` (lint, typecheck, tests on React 18 and 19, build,
   package checks), `publish.yml` (tag/version check, trusted publishing); delete
   `publish-to-npm.yml`.
-- [ ] **Task 15 — Final verification** against spec section 11: tests on React 18 and
+- [x] **Task 15 — Final verification** against spec section 11: tests on React 18 and
   19, `publint`, `arethetypeswrong`, `npm pack` contents.

@@ -1,0 +1,304 @@
+# react-time-tools
+
+> Drift-free, SSR-safe time hooks for React 18+: countdown, countdown to a date, stopwatch
+> with laps, relative time ("5 minutes ago"), current time, daily time windows, simulated
+> clock, interval and timeout. No dependencies. TypeScript types, ESM and CommonJS.
+
+Install: `npm install react-time-tools`. Import everything from `"react-time-tools"`.
+
+## Choosing a hook
+
+- Fixed-length timer with pause and reset (quiz timer, "resend in 30 s"): `useCountdown`
+- Countdown to a date or deadline (sale end, launch): `useTimeUntil`
+- Elapsed time, laps: `useStopwatch`
+- Self-updating "5 minutes ago" or "in 2 hours": `useTimeAgo`
+- Same text without React, or on the server: `formatTimeAgo`
+- Current time, live clock: `useNow`
+- "Is it within opening hours right now?": `useTimeWindow`
+- Clock running faster, slower or backwards: `useSimulatedClock`
+- Repeat a function: `useInterval`. Run it once after a delay: `useTimeout`
+- Split milliseconds into days/hours/minutes/seconds for display: `toTimeParts`
+
+There is no debounce or throttle hook and no date formatting. Format dates with `Intl`.
+
+## Rules that apply to every hook
+
+1. All durations are milliseconds. Every such name ends in `Ms` (`durationMs`,
+   `remainingMs`, `intervalMs`). `useCountdown({ durationMs: 90 })` is 90 ms, not 90 s.
+2. Options are passed as one object, except `useTimeUntil(target, options?)`,
+   `useTimeAgo(date, options?)`, `useInterval(callback, delayMs)` and
+   `useTimeout(callback, delayMs)`.
+3. Values that depend on the current time are `null` during server rendering and
+   hydration, so the types include `null`. Always handle it:
+   `now ? now.toLocaleTimeString() : "--:--:--"`. This applies to `useNow`, `useTimeAgo`,
+   `useTimeWindow`, `useSimulatedClock().time`, and `useTimeUntil().remainingMs` / `.parts`.
+   `useCountdown` and `useStopwatch` never return `null`.
+4. Do not wrap callbacks in `useCallback` or dates in `useMemo` for these hooks. Inline
+   functions and inline `new Date(...)` are fine: callbacks are read fresh when called and
+   dates are compared by value.
+5. Functions returned by hooks (`start`, `pause`, `reset`, `addLap`, `setSpeed`) have a
+   stable identity and are safe in dependency arrays.
+6. Do not build a timer from `useInterval` plus a counter in state. It drifts in
+   background tabs. Use `useCountdown`, `useTimeUntil` or `useStopwatch`.
+7. In the Next.js App Router, a file that calls these hooks needs `"use client"`.
+
+## Shared type
+
+```ts
+interface TimeParts {
+  days: number;
+  hours: number;        // 0-23
+  minutes: number;      // 0-59
+  seconds: number;      // 0-59
+  milliseconds: number; // 0-999
+}
+```
+
+## useCountdown
+
+```ts
+function useCountdown(options: {
+  durationMs: number;
+  autoStart?: boolean;  // default false
+  intervalMs?: number;  // default 1000; display resolution and re-render rate
+  onEnd?: () => void;   // called once each time it reaches zero
+}): {
+  remainingMs: number;  // rounded up to intervalMs: 10 s shows 10, 9, ... 1, 0
+  parts: TimeParts;
+  isRunning: boolean;
+  isFinished: boolean;  // true at zero, until reset()
+  start: () => void;    // start or resume; no-op while running or finished
+  pause: () => void;
+  reset: (durationMs?: number) => void; // stop and return to full duration
+};
+```
+
+```tsx
+import { useCountdown } from "react-time-tools";
+
+function QuizTimer({ onTimeUp }: { onTimeUp: () => void }) {
+  const { parts, isRunning, start, pause, reset } = useCountdown({
+    durationMs: 90_000,
+    onEnd: onTimeUp,
+  });
+  return (
+    <div>
+      <p>{parts.minutes}:{String(parts.seconds).padStart(2, "0")}</p>
+      <button onClick={isRunning ? pause : start}>{isRunning ? "Pause" : "Start"}</button>
+      <button onClick={() => reset()}>Reset</button>
+    </div>
+  );
+}
+```
+
+- To restart, call `reset(); start();`. `start()` alone does nothing once finished.
+- Pass `onClick={() => reset()}`, not `onClick={reset}`: `reset` takes an optional number
+  and would receive the click event.
+- Changing the `durationMs` option mid-run has no effect until the next `reset()`.
+
+## useTimeUntil
+
+```ts
+function useTimeUntil(
+  target: Date | number,
+  options?: {
+    intervalMs?: number;    // default 1000
+    onReach?: () => void;   // once, when the time reaches target while mounted
+  },
+): {
+  remainingMs: number | null; // null on server/hydration or for an invalid date
+  parts: TimeParts | null;
+  isReached: boolean;         // false while the time is unknown
+};
+```
+
+```tsx
+import { useTimeUntil } from "react-time-tools";
+
+function SaleBanner({ endsAt }: { endsAt: Date }) {
+  const { parts, isReached } = useTimeUntil(endsAt);
+  if (isReached) return <p>The sale has ended.</p>;
+  if (!parts) return <p>Sale ends soon</p>;
+  return <p>Ends in {parts.days}d {parts.hours}h {parts.minutes}m {parts.seconds}s</p>;
+}
+```
+
+- No pause or reset: a deadline cannot be paused. For that use `useCountdown`.
+- `onReach` is not called if `target` was already in the past at mount.
+
+## useStopwatch
+
+```ts
+function useStopwatch(options?: {
+  autoStart?: boolean;  // default false
+  intervalMs?: number;  // default 100; re-render rate only
+}): {
+  elapsedMs: number;
+  parts: TimeParts;
+  laps: number[];       // elapsedMs at each addLap(), counted from the start
+  isRunning: boolean;
+  start: () => void;    // start or resume
+  pause: () => void;
+  reset: () => void;    // stop, clear time and laps
+  addLap: () => void;
+};
+```
+
+```tsx
+import { useStopwatch } from "react-time-tools";
+
+function Stopwatch() {
+  const { parts, laps, isRunning, start, pause, reset, addLap } = useStopwatch();
+  return (
+    <div>
+      <p>{parts.minutes}:{String(parts.seconds).padStart(2, "0")}.{Math.floor(parts.milliseconds / 100)}</p>
+      <button onClick={isRunning ? pause : start}>{isRunning ? "Pause" : "Start"}</button>
+      <button onClick={addLap}>Lap</button>
+      <button onClick={reset}>Reset</button>
+      <ol>{laps.map((lapMs) => <li key={lapMs}>{(lapMs / 1000).toFixed(2)} s</li>)}</ol>
+    </div>
+  );
+}
+```
+
+## useTimeAgo and formatTimeAgo
+
+```ts
+interface TimeAgoOptions {
+  locale?: string | string[];          // default: runtime locale
+  numeric?: "auto" | "always";         // default "auto": "yesterday", "now"
+  style?: "long" | "short" | "narrow"; // default "long"
+}
+
+function useTimeAgo(date: Date | number, options?: TimeAgoOptions): string | null;
+
+function formatTimeAgo(
+  date: Date | number,
+  options?: TimeAgoOptions & { now?: Date | number },
+): string | null;
+```
+
+```tsx
+import { useTimeAgo } from "react-time-tools";
+
+function Comment({ text, postedAt }: { text: string; postedAt: Date }) {
+  const postedAgo = useTimeAgo(postedAt);
+  return <p>{text} <time dateTime={postedAt.toISOString()}>{postedAgo}</time></p>;
+}
+```
+
+- Past and future: `"5 minutes ago"`, `"in 2 hours"`, `"yesterday"`, `"tomorrow"`.
+- `useTimeAgo` returns `null` on server/hydration and for an invalid date. `null` renders
+  as nothing, so `{postedAgo}` needs no guard.
+- `formatTimeAgo` is pure, never `null` for a valid date, and works on the server.
+- Counts are truncated: 90 seconds ago is `"1 minute ago"`.
+
+## useNow
+
+```ts
+function useNow(options?: { intervalMs?: number }): Date | null; // default 1000
+```
+
+```tsx
+import { useNow } from "react-time-tools";
+
+function Clock() {
+  const now = useNow();
+  return <time>{now ? now.toLocaleTimeString() : "--:--:--"}</time>;
+}
+```
+
+- The `Date` is floored to `intervalMs` and updates on its boundaries.
+- For minute resolution use `useNow({ intervalMs: 60_000 })`.
+
+## useTimeWindow
+
+```ts
+function useTimeWindow(options: {
+  start: string;      // "HH:mm", 24-hour, inclusive
+  end: string;        // "HH:mm", 24-hour, exclusive
+  timeZone?: string;  // IANA name, e.g. "Europe/Berlin"; default: local time zone
+}): boolean | null;   // null on server/hydration
+```
+
+```tsx
+import { useTimeWindow } from "react-time-tools";
+
+function SupportStatus() {
+  const isOpen = useTimeWindow({ start: "09:00", end: "18:00", timeZone: "Europe/Berlin" });
+  if (isOpen === null) return null;
+  return <p>{isOpen ? "We are online" : "We are offline"}</p>;
+}
+```
+
+- `start` later than `end` crosses midnight: `{ start: "22:00", end: "06:00" }`.
+- Equal `start` and `end` is always `false`.
+- Throws `RangeError` for anything but exact `"HH:mm"` (`"9:00"` and `"9am"` throw) and
+  for an unknown time zone.
+- Daily windows only. For a range between two dates, compare them with `useNow()`.
+
+## useSimulatedClock
+
+```ts
+function useSimulatedClock(options?: {
+  initialSpeed?: number;   // default 1; read once
+  startAt?: Date | number; // default: real current time; read once
+  intervalMs?: number;     // default 1000; re-render rate in real time
+}): {
+  time: Date | null;       // null on server/hydration unless startAt is given
+  speed: number;
+  setSpeed: (speed: number) => void; // 0 pauses, negative runs backwards
+};
+```
+
+```tsx
+import { useSimulatedClock } from "react-time-tools";
+
+function DemoClock() {
+  const { time, speed, setSpeed } = useSimulatedClock({ initialSpeed: 60 });
+  return (
+    <div>
+      <p>{time?.toLocaleTimeString() ?? "--:--:--"} at {speed}x</p>
+      <button onClick={() => setSpeed(0)}>Pause</button>
+      <button onClick={() => setSpeed(1)}>Real time</button>
+    </div>
+  );
+}
+```
+
+## useInterval and useTimeout
+
+```ts
+function useInterval(callback: () => void, delayMs: number | null): void;
+function useTimeout(callback: () => void, delayMs: number | null): void;
+```
+
+```tsx
+import { useState } from "react";
+import { useInterval, useTimeout } from "react-time-tools";
+
+function Poller({ paused, onStale }: { paused: boolean; onStale: () => void }) {
+  const [count, setCount] = useState(0);
+  useInterval(() => setCount((c) => c + 1), paused ? null : 1000);
+  useTimeout(onStale, 60_000);
+  return <p>Ticks: {count}</p>;
+}
+```
+
+- `null` as `delayMs` stops the interval or cancels the timeout.
+- Changing `delayMs` restarts it. Changing `callback` does not.
+
+## toTimeParts
+
+```ts
+function toTimeParts(ms: number): TimeParts;
+
+toTimeParts(93_784_005);
+// { days: 1, hours: 2, minutes: 3, seconds: 4, milliseconds: 5 }
+```
+
+## More
+
+- [README](https://github.com/LiveForBlaze/react-time-tools#readme): server rendering,
+  how accuracy works, migration from 0.x
+- [Source](https://github.com/LiveForBlaze/react-time-tools/tree/main/src)
